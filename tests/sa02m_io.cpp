@@ -4,6 +4,7 @@
 #include "../examples/mplc_cyntron/sys_info_collector.h"
 #include "../examples/mplc_cyntron/CA_02m.h"
 #include "../examples/mplc_cyntron/cyntron_protocol.h"
+#include <array>
 #include <cassert>
 #include <cstdarg>
 #include <cstdio>

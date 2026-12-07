@@ -3,6 +3,12 @@ import argparse
 import json
 from pathlib import Path
 import re
+import struct
+
+# This gate uses assertions below. Never declare a contract verified if Python
+# was launched in optimized mode and removed those checks.
+if not __debug__:
+    raise SystemExit("channel qualification requires Python without -O/-OO")
 
 ROOT = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
@@ -32,7 +38,9 @@ for proto, source in (("CyntronProtocol", diag), ("CA_02m", outputs)):
     assert f"MPLC_PROTOCOL_TYPE({proto}," in source
 for path in (args.shipped, args.candidate):
     elf = path.read_bytes()
-    assert elf.startswith(b"\x7fELF")
+    # An ELF magic string alone does not establish that this is an ARM plugin.
+    if len(elf) < 52 or elf[:7] != b"\x7fELF\x01\x01\x01" or struct.unpack_from("<HH", elf, 16) != (3, 40):
+        raise ValueError(f"{path}: expected ELF32 little-endian ARM shared object")
     for row in rows:
         assert row["name"].encode() in elf, (path, row["name"])
 print(json.dumps(dict(status="PASS_STATIC_CHANNEL_CONTRACT", channels=rows), indent=2))
