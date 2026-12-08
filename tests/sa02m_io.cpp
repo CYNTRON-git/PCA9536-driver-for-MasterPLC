@@ -24,6 +24,7 @@ bool rtc0_only = false;
 int rtc0_opens = 0;
 bool rtc_bus_busy = false;
 uint8_t rtc_status = 0;
+bool latch_osf_in_calendar = false;
 std::array<uint8_t,7> rtc_data{0x30,0x15,0x10,0x02,0x23,0x11,0x26};
 std::string root, lockfile;
 }
@@ -87,6 +88,7 @@ int __wrap_ioctl(int fd, unsigned long op, ...) {
             else {
                 assert(data.len == rtc_data.size() && command.buf[0] == (rtc_address == 0x68 ? 0x00 : 0x02));
                 std::copy(rtc_data.begin(), rtc_data.end(), data.buf);
+                if (rtc_address == 0x68 && latch_osf_in_calendar) rtc_status |= 0x80;
             }
         }
         ++rtc_reads; return int(request->nmsgs);
@@ -148,6 +150,9 @@ int main() {
     auto external = readExternalRtc(sys);
     assert(external.tm_year == 126 && external.tm_mon == 10 && external.tm_mday == 23);
     assert(external.tm_hour == 10 && external.tm_min == 15 && external.tm_sec == 30 && rtc_reads == 2);
+    // An oscillator-stop flagged by the end of the calendar burst invalidates even a plausible date.
+    latch_osf_in_calendar = true; unavailable(); latch_osf_in_calendar = false; rtc_status = 0;
+    assert(readExternalRtc(sys).tm_year == 126); // healthy DS3231 recovers
     rtc_status = 0x80; unavailable(); rtc_status = 0;
     rtc_data[5] = 2; rtc_data[4] = 0x29; unavailable();
     rtc_data[6] = 0x24; assert(readExternalRtc(sys).tm_mday == 29);

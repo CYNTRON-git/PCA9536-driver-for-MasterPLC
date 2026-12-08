@@ -62,9 +62,11 @@ std::optional<rtc_time> calendar(int fd, unsigned addr, bool ds3231) {
     const auto address = static_cast<__u16>(addr);
     // The A40i adapter returns zero bytes with a successful rc on a four-message
     // transfer. Use two transactions; all seven calendar fields still come from one burst.
-    if (ds3231 && (!readRegisters(fd, address, 0x0f, &status, 1) || (status & 0x80))) return {};
     if (!readRegisters(fd, address, ds3231 ? 0x00 : 0x02, data, sizeof(data)) ||
         (!ds3231 && (data[0] & 0x80))) return {}; // PCF8563 low-voltage flag
+    // DS3231 OSF is latched until explicitly cleared. Sample it AFTER the calendar:
+    // a stop detected during the burst must invalidate this sample, not the next one.
+    if (ds3231 && (!readRegisters(fd, address, 0x0f, &status, 1) || (status & 0x80))) return {};
     rtc_time t{};
     t.tm_sec = bcd(data[0] & 0x7f);
     t.tm_min = bcd(data[1] & 0x7f);
